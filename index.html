@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PlanRoom — 2D Bedroom & Room Layout Planner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- TOP HEADER BAR -->
+  <header class="h-12 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 flex items-center justify-between gap-2 z-30">
+    <!-- Left: Sidebar toggle + Logo + Editable Room Name -->
+    <div class="flex items-center gap-2 min-w-0">
+      <button id="toggleSidebarBtn" title="Toggle Catalog Sidebar" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
+        </svg>
+      </button>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center shadow-sm">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h10v11"/><path d="M13 10h8"/>
+          </svg>
+        </div>
+        <span class="font-semibold text-sm tracking-tight hidden sm:inline">PlanRoom</span>
+      </div>
+
+      <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+
+      <input id="roomNameInput" type="text" value="My Bedroom" aria-label="Room Name"
+        class="bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 focus:bg-slate-100 dark:focus:bg-slate-800 px-2 py-1 rounded-md text-sm font-medium outline-none w-32 sm:w-44 truncate transition border border-transparent focus:border-blue-500/50" />
+
+      <span id="roomAreaBadge" class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/70">
+        14.00 m²
+      </span>
+    </div>
+
+    <!-- Center: Compact Tool Controls -->
+    <div class="hidden lg:flex items-center gap-1.5">
+      <div class="flex items-center bg-slate-100 dark:bg-slate-800/80 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700/70">
+        <button id="toolSelectBtn" title="Select / Move (V)" class="px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+          Select
+        </button>
+        <button id="toolPanBtn" title="Pan Canvas (Space + Drag)" class="px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.5-1.5a2 2 0 0 0-2.83 2.83L7 20.66A4 4 0 0 0 9.83 22H16a4 4 0 0 0 4-4v-7a2 2 0 0 0-4 0"/></svg>
+          Pan
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 pl-2">
+        <span>Snap:</span>
+        <select id="snapSelect" aria-label="Snap Grid" class="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-1 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:border-blue-500">
+          <option value="0">Off</option>
+          <option value="5">5 cm</option>
+          <option value="10" selected>10 cm</option>
+          <option value="25">25 cm</option>
+        </select>
+      </div>
+
+      <label class="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 pl-2 cursor-pointer select-none">
+        <input id="collisionToggle" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-0" />
+        <span>Warnings</span>
+      </label>
+    </div>
+
+    <!-- Right: Export / Import / Theme -->
+    <div class="flex items-center gap-1 shrink-0">
+      <button id="importJsonBtn" title="Import JSON" class="px-2 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span class="hidden sm:inline">Import</span>
+      </button>
+      <input id="importFileInput" type="file" accept=".json" class="hidden" />
+
+      <button id="exportJsonBtn" title="Export JSON" class="px-2 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="hidden sm:inline">JSON</span>
+      </button>
+
+      <button id="exportPngBtn" title="Export PNG Floor Plan" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1 shadow-sm transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        <span class="hidden sm:inline">PNG</span>
+      </button>
+
+      <div class="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+
+      <button id="themeToggleBtn" title="Toggle Dark/Light Mode" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+        <!-- Sun icon (shown in dark mode) -->
+        <svg id="sunIcon" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+        <!-- Moon icon (shown in light mode) -->
+        <svg id="moonIcon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE CONTAINER -->
+  <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+    <!-- LEFT SIDEBAR: ROOM & FURNITURE CATALOG -->
+    <aside id="leftSidebar" class="w-72 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col min-h-0 z-20 transition-all duration-200 absolute md:relative inset-y-0 left-0 shadow-xl md:shadow-none">
+      <!-- Tabs -->
+      <div class="grid grid-cols-2 border-b border-slate-200 dark:border-slate-800 text-xs font-medium shrink-0">
+        <button id="tabRoomBtn" class="py-2.5 border-b-2 border-blue-600 text-blue-600 dark:text-blue-400 bg-blue-50/40 dark:bg-blue-950/20">
+          Room Setup
+        </button>
+        <button id="tabCatalogBtn" class="py-2.5 border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+          Furniture
+        </button>
+      </div>
+
+      <!-- TAB 1: ROOM SETUP -->
+      <div id="tabRoomContent" class="flex-1 overflow-y-auto p-3.5 space-y-4">
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Room Shape
+          </label>
+          <select id="roomShapeSelect" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-sm outline-none focus:border-blue-500">
+            <option value="rect">Rectangle / Square</option>
+            <option value="lshape">L-Shape Room</option>
+            <option value="custom">Custom Wall Polygon</option>
+          </select>
+        </div>
+
+        <!-- Rect Inputs -->
+        <div id="rectControls" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Width (cm)</label>
+              <input id="rectWidth" type="number" min="100" max="2000" step="10" value="350"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Depth (cm)</label>
+              <input id="rectDepth" type="number" min="100" max="2000" step="10" value="400"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono outline-none focus:border-blue-500" />
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button data-preset="300,300" class="preset-btn px-2 py-1 text-[11px] font-mono rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">300×300</button>
+            <button data-preset="350,400" class="preset-btn px-2 py-1 text-[11px] font-mono rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">350×400</button>
+            <button data-preset="400,450" class="preset-btn px-2 py-1 text-[11px] font-mono rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">400×450</button>
+            <button data-preset="500,400" class="preset-btn px-2 py-1 text-[11px] font-mono rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">500×400</button>
+          </div>
+        </div>
+
+        <!-- L-Shape Inputs -->
+        <div id="lshapeControls" class="space-y-3 hidden">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Total Width</label>
+              <input id="lWidth" type="number" min="150" max="2000" step="10" value="450"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Total Depth</label>
+              <input id="lDepth" type="number" min="150" max="2000" step="10" value="400"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Cutout Width</label>
+              <input id="lCutW" type="number" min="50" max="1500" step="10" value="180"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Cutout Depth</label>
+              <input id="lCutD" type="number" min="50" max="1500" step="10" value="150"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono outline-none focus:border-blue-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Cutout Corner</label>
+            <select id="lCorner" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-blue-500">
+              <option value="tr">Top Right</option>
+              <option value="tl">Top Left</option>
+              <option value="br">Bottom Right</option>
+              <option value="bl">Bottom Left</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Custom Polygon Controls -->
+        <div id="customControls" class="space-y-2.5 hidden">
+          <div class="p-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/60 text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
+            <strong>Custom Wall Mode:</strong><br/>
+            • Drag blue corner nodes to reshape walls.<br/>
+            • Click a <span class="font-semibold">+ midpoint</span> on any wall to add a corner.<br/>
+            • Right-click a corner node to delete it (min 3).
+          </div>
+          <div class="flex gap-2">
+            <button id="undoVertexBtn" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+              Undo Wall Edit
+            </button>
+            <button id="resetPolyBtn" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+              Reset Polygon
+            </button>
+          </div>
+        </div>
+
+        <!-- Room Metrics Card -->
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5 text-xs">
+          <div class="flex justify-between">
+            <span class="text-slate-500 dark:text-slate-400">Floor Area</span>
+            <span id="sidebarAreaText" class="font-mono font-semibold">14.00 m²</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500 dark:text-slate-400">Perimeter</span>
+            <span id="sidebarPerimeterText" class="font-mono font-semibold">1500 cm</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500 dark:text-slate-400">Items Placed</span>
+            <span id="sidebarItemCount" class="font-mono font-semibold">0</span>
+          </div>
+        </div>
+
+        <!-- Reset / Clear with Inline Confirm -->
+        <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <div id="clearConfirmBox" class="hidden p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs space-y-2">
+            <p class="text-red-800 dark:text-red-200 font-medium">Clear all furniture from the room?</p>
+            <div class="flex gap-2">
+              <button id="confirmClearBtn" class="flex-1 py-1 rounded bg-red-600 hover:bg-red-700 text-white font-medium">Yes, Clear</button>
+              <button id="cancelClearBtn" class="flex-1 py-1 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600">Cancel</button>
+            </div>
+          </div>
+          <button id="clearItemsBtn" class="w-full py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 border border-red-200/70 dark:border-red-900/50 transition">
+            Clear All Furniture
+          </button>
+          <button id="loadSampleBtn" class="w-full py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition">
+            Load Sample Bedroom
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 2: FURNITURE CATALOG -->
+      <div id="tabCatalogContent" class="flex-1 overflow-y-auto p-3.5 space-y-4 hidden">
+        <!-- Beds -->
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Beds</h3>
+          <div class="grid grid-cols-1 gap-1.5" id="catalogBeds"></div>
+        </div>
+        <!-- Storage & Surfaces -->
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Storage & Surfaces</h3>
+          <div class="grid grid-cols-1 gap-1.5" id="catalogStorage"></div>
+        </div>
+        <!-- Architectural Openings -->
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Openings</h3>
+          <div class="grid grid-cols-1 gap-1.5" id="catalogOpenings"></div>
+        </div>
+        <!-- Custom Item Creator -->
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Custom Item</h3>
+          <input id="customItemName" type="text" placeholder="Item name (e.g. Sofa)"
+            class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-blue-500" />
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">Width (cm)</label>
+              <input id="customItemW" type="number" min="10" max="600" value="100"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">Depth (cm)</label>
+              <input id="customItemD" type="number" min="10" max="600" value="50"
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono outline-none focus:border-blue-500" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5" id="customColorSwatches">
+              <button type="button" data-color="#64748b" class="swatch-btn w-5 h-5 rounded-full bg-slate-500 ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-slate-900"></button>
+              <button type="button" data-color="#8b5cf6" class="swatch-btn w-5 h-5 rounded-full bg-violet-500"></button>
+              <button type="button" data-color="#10b981" class="swatch-btn w-5 h-5 rounded-full bg-emerald-500"></button>
+              <button type="button" data-color="#f59e0b" class="swatch-btn w-5 h-5 rounded-full bg-amber-500"></button>
+              <button type="button" data-color="#ec4899" class="swatch-btn w-5 h-5 rounded-full bg-pink-500"></button>
+            </div>
+            <button id="addCustomItemBtn" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition">
+              + Add
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER: INTERACTIVE 2D CANVAS WORKSPACE -->
+    <main class="flex-1 relative bg-slate-100 dark:bg-slate-950 overflow-hidden min-w-0">
+      <canvas id="plannerCanvas"></canvas>
+
+      <!-- Floating Bottom-Center Zoom & View Toolbar -->
+      <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur border border-slate-200 dark:border-slate-700/80 shadow-lg z-10">
+        <button id="zoomOutBtn" title="Zoom Out" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <span id="zoomLabel" class="text-xs font-mono font-medium w-12 text-center text-slate-700 dark:text-slate-200">100%</span>
+        <button id="zoomInBtn" title="Zoom In" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <div class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+        <button id="fitScreenBtn" title="Fit Room to Screen" class="px-2 py-1 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+          Fit
+        </button>
+      </div>
+
+      <!-- Subtle Toast Notification -->
+      <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-200 absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium shadow-lg z-30">
+        Saved
+      </div>
+
+      <!-- Keyboard Shortcuts Hint (desktop) -->
+      <div class="hidden xl:flex absolute bottom-4 left-4 items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 bg-white/70 dark:bg-slate-900/70 backdrop-blur px-2.5 py-1 rounded-lg border border-slate-200/70 dark:border-slate-800 pointer-events-none">
+        <span><kbd class="font-mono font-semibold">Arrows</kbd> Nudge</span>
+        <span>•</span>
+        <span><kbd class="font-mono font-semibold">R</kbd> Rotate 90°</span>
+        <span>•</span>
+        <span><kbd class="font-mono font-semibold">Del</kbd> Remove</span>
+        <span>•</span>
+        <span><kbd class="font-mono font-semibold">Space</kbd> Pan</span>
+      </div>
+    </main>
+
+    <!-- RIGHT INSPECTOR PANEL -->
+    <aside id="inspectorPanel" class="w-64 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col min-h-0 z-20 hidden lg:flex">
+      <div class="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Inspector</span>
+        <button id="closeInspectorBtn" class="lg:hidden p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Empty State -->
+      <div id="inspectorEmpty" class="flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-400 dark:text-slate-500 text-xs">
+        <svg class="w-8 h-8 mb-2 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>
+        </svg>
+        <p>Select an item on the floor plan to edit dimensions, position, and rotation.</p>
+      </div>
+
+      <!-- Selected Item Form -->
+      <div id="inspectorForm" class="flex-1 overflow-y-auto p-3.5 space-y-3.5 hidden">
+        <div>
+          <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Label</label>
+          <input id="insName" type="text"
+            class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-blue-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Width (cm)</label>
+            <input id="insW" type="number" min="10" max="1000" step="1"
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Depth (cm)</label>
+            <input id="insD" type="number" min="5" max="1000" step="1"
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Center X (cm)</label>
+            <input id="insX" type="number" step="1"
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Center Y (cm)</label>
+            <input id="insY" type="number" step="1"
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Rotation (°)</label>
+          <div class="flex gap-1.5">
+            <input id="insRot" type="number" step="15"
+              class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono outline-none focus:border-blue-500" />
+            <button id="insRotate90Btn" title="Rotate 90°" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
+              +90°
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <label class="text-[11px] text-slate-500 dark:text-slate-400">Color</label>
+          <input id="insColor" type="color" class="w-8 h-6 rounded border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer" />
+        </div>
+
+        <div class="space-y-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+          <label class="flex items-center justify-between text-xs cursor-pointer">
+            <span class="text-slate-600 dark:text-slate-300">Underlay (Rug layer)</span>
+            <input id="insIsRug" type="checkbox" class="rounded text-blue-600" />
+          </label>
+          <label class="flex items-center justify-between text-xs cursor-pointer">
+            <span class="text-slate-600 dark:text-slate-300">Lock Position</span>
+            <input id="insLocked" type="checkbox" class="rounded text-blue-600" />
+          </label>
+          <button id="insFlipDoorBtn" class="hidden w-full py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
+            Flip Door Swing
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <button id="insDuplicateBtn" class="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
+            Duplicate
+          </button>
+          <button id="insDeleteBtn" class="py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 text-xs font-medium transition">
+            Delete
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. CATALOG DEFINITIONS (All measurements in cm)
+      // ============================================================
+      const CATALOG = {
+        beds: [
+          { type: 'bed', name: 'Single Bed', w: 90, d: 200, color: '#60a5fa' },
+          { type: 'bed', name: 'Super Single', w: 120, d: 200, color: '#3b82f6' },
+          { type: 'bed', name: 'Queen Bed', w: 160, d: 200, color: '#6366f1' },
+          { type: 'bed', name: 'King Bed', w: 180, d: 200, color: '#4f46e5' },
+        ],
+        storage: [
+          { type: 'wardrobe', name: 'Wardrobe / Cabinet', w: 120, d: 60, color: '#94a3b8' },
+          { type: 'desk', name: 'Desk / Table', w: 120, d: 60, color: '#d97706' },
+          { type: 'nightstand', name: 'Nightstand', w: 45, d: 45, color: '#a8a29e' },
+          { type: 'dresser', name: 'Dresser', w: 100, d: 45, color: '#b45309' },
+          { type: 'chair', name: 'Chair', w: 50, d: 50, color: '#10b981' },
+          { type: 'bookshelf', name: 'Bookshelf', w: 80, d: 30, color: '#78716c' },
+          { type: 'rug', name: 'Rug', w: 200, d: 140, color: '#cbd5e1', isRug: true },
+        ],
+        openings: [
+          { type: 'door', name: 'Door', w: 80, d: 10, color: '#334155', flip: false },
+          { type: 'window', name: 'Window', w: 120, d: 12, color: '#38bdf8' },
+        ],
+      };
+
+      const STORAGE_KEY = 'planroom_studio_v1';
+
+      // ============================================================
+      // 2. APPLICATION STATE
+      // ============================================================
+      const state = {
+        roomName: 'My Bedroom',
+        roomShape: 'rect', // 'rect' | 'lshape' | 'custom'
+        rect: { w: 350, d: 400 },
+        lshape: { w: 450, d: 400, cutW: 180, cutD: 150, corner: 'tr' },
+        polygon: [
+          { x: 0, y: 0 },
+          { x: 350, y: 0 },
+          { x: 350, y: 400 },
+          { x: 0, y: 400 },
+        ],
+        polyHistory: [],
+        items: [],
+        selectedId: null,
+        snap: 10,
+        showWarnings: true,
+        tool: 'select', // 'select' | 'pan'
+        theme: 'dark',
+        view: {
+          scale: 1.25, // pixels per cm
+          offsetX: 0,
+          offsetY: 0,
+        },
+        customColor: '#64748b',
+      };
+
+      // Interaction tracking
+      let drag = null; // { mode: 'item'|'rotate'|'vertex'|'pan', ... }
+      let spaceDown = false;
+      let nextId = 1;
+
+      // ============================================================
+      // 3. DOM REFERENCES
+      // ============================================================
+      const canvas = document.getElementById('plannerCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const el = {
+        roomNameInput: document.getElementById('roomNameInput'),
+        roomAreaBadge: document.getElementById('roomAreaBadge'),
+        sidebarAreaText: document.getElementById('sidebarAreaText'),
+        sidebarPerimeterText: document.getElementById('sidebarPerimeterText'),
+        sidebarItemCount: document.getElementById('sidebarItemCount'),
+        roomShapeSelect: document.getElementById('roomShapeSelect'),
+        rectControls: document.getElementById('rectControls'),
+        lshapeControls: document.getElementById('lshapeControls'),
+        customControls: document.getElementById('customControls'),
+        rectWidth: document.getElementById('rectWidth'),
+        rectDepth: document.getElementById('rectDepth'),
+        lWidth: document.getElementById('lWidth'),
+        lDepth: document.getElementById('lDepth'),
+        lCutW: document.getElementById('lCutW'),
+        lCutD: document.getElementById('lCutD'),
+        lCorner: document.getElementById('lCorner'),
+        snapSelect: document.getElementById('snapSelect'),
+        collisionToggle: document.getElementById('collisionToggle'),
+        zoomLabel: document.getElementById('zoomLabel'),
+        toast: document.getElementById('toast'),
+        leftSidebar: document.getElementById('leftSidebar'),
+        inspectorPanel: document.getElementById('inspectorPanel'),
+        inspectorEmpty: document.getElementById('inspectorEmpty'),
+        inspectorForm: document.getElementById('inspectorForm'),
+        insName: document.getElementById('insName'),
+        insW: document.getElementById('insW'),
+        insD: document.getElementById('insD'),
+        insX: document.getElementById('insX'),
+        insY: document.getElementById('insY'),
+        insRot: document.getElementById('insRot'),
+        insColor: document.getElementById('insColor'),
+        insIsRug: document.getElementById('insIsRug'),
+        insLocked: document.getElementById('insLocked'),
+        insFlipDoorBtn: document.getElementById('insFlipDoorBtn'),
+      };
+
+      // ============================================================
+      // 4. GEOMETRY HELPERS
+      // ============================================================
+      function computePolygon() {
+        if (state.roomShape === 'rect') {
+          const w = Math.max(100, Number(state.rect.w) || 350);
+          const d = Math.max(100, Number(state.rect.d) || 400);
+          state.polygon = [
+            { x: 0, y: 0 },
+            { x: w, y: 0 },
+            { x: w, y: d },
+            { x: 0, y: d },
+          ];
+        } else if (state.roomShape === 'lshape') {
+          const w = Math.max(150, Number(state.lshape.w) || 450);
+          const d = Math.max(150, Number(state.lshape.d) || 400);
+          const cw = Math.min(w - 50, Math.max(50, Number(state.lshape.cutW) || 180));
+          const cd = Math.min(d - 50, Math.max(50, Number(state.lshape.cutD) || 150));
+          const c = state.lshape.corner;
+          if (c === 'tr') {
+            state.polygon = [
+              { x: 0, y: 0 }, { x: w - cw, y: 0 }, { x: w - cw, y: cd },
+              { x: w, y: cd }, { x: w, y: d }, { x: 0, y: d },
+            ];
+          } else if (c === 'tl') {
+            state.polygon = [
+              { x: cw, y: 0 }, { x: w, y: 0 }, { x: w, y: d },
+              { x: 0, y: d }, { x: 0, y: cd }, { x: cw, y: cd },
+            ];
+          } else if (c === 'br') {
+            state.polygon = [
+              { x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: d - cd },
+              { x: w - cw, y: d - cd }, { x: w - cw, y: d }, { x: 0, y: d },
+            ];
+          } else {
+            state.polygon = [
+              { x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: d },
+              { x: cw, y: d }, { x: cw, y: d - cd }, { x: 0, y: d - cd },
+            ];
+          }
+        }
+        updateMetricsUI();
+      }
+
+      function polygonArea(pts) {
+        let sum = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          sum += a.x * b.y - b.x * a.y;
+        }
+        return Math.abs(sum) / 2; // cm²
+      }
+
+      function polygonPerimeter(pts) {
+        let p = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          p += Math.hypot(b.x - a.x, b.y - a.y);
+        }
+        return p;
+      }
+
+      function polygonBounds(pts) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
+      }
+
+      function pointInPolygon(x, y, pts) {
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const xi = pts[i].x, yi = pts[i].y;
+          const xj = pts[j].x, yj = pts[j].y;
+          const intersect = ((yi > y) !== (yj > y)) &&
+            (x < (xj - xi) * (y - yi) / (yj - yi + 1e-9) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      function getItemCorners(item) {
+        const rad = (item.rot * Math.PI) / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+        const hw = item.w / 2, hd = item.d / 2;
+        return [
+          { x: -hw, y: -hd },
+          { x: hw, y: -hd },
+          { x: hw, y: hd },
+          { x: -hw, y: hd },
+        ].map(p => ({
+          x: item.x + p.x * cos - p.y * sin,
+          y: item.y + p.x * sin + p.y * cos,
+        }));
+      }
+
+      function getItemAABB(item) {
+        const c = getItemCorners(item);
+        return polygonBounds(c);
+      }
+
+      function aabbOverlap(a, b) {
+        return !(a.maxX <= b.minX + 1 || a.minX >= b.maxX - 1 || a.maxY <= b.minY + 1 || a.minY >= b.maxY - 1);
+      }
+
+      function checkWarnings(item) {
+        if (!state.showWarnings || item.isRug) return false;
+        // Outside room check (doors/windows allowed on wall boundary)
+        if (item.type !== 'door' && item.type !== 'window') {
+          const corners = getItemCorners(item);
+          for (const c of corners) {
+            if (!pointInPolygon(c.x, c.y, state.polygon)) return true;
+          }
+        }
+        // Overlap with other non-rug items
+        const myBox = getItemAABB(item);
+        for (const other of state.items) {
+          if (other.id === item.id || other.isRug) continue;
+          if (item.type === 'door' || item.type === 'window' || other.type === 'door' || other.type === 'window') continue;
+          if (aabbOverlap(myBox, getItemAABB(other))) return true;
+        }
+        return false;
+      }
+
+      function snapVal(v) {
+        if (!state.snap || state.snap <= 0) return Math.round(v);
+        return Math.round(v / state.snap) * state.snap;
+      }
+
+      // World <-> Screen conversions
+      function worldToScreen(wx, wy) {
+        return {
+          x: wx * state.view.scale + state.view.offsetX,
+          y: wy * state.view.scale + state.view.offsetY,
+        };
+      }
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - state.view.offsetX) / state.view.scale,
+          y: (sy - state.view.offsetY) / state.view.scale,
+        };
+      }
+
+      function fitToScreen() {
+        const rect = canvas.getBoundingClientRect();
+        const b = polygonBounds(state.polygon);
+        const pad = 90;
+        const scaleX = (rect.width - pad * 2) / Math.max(100, b.w);
+        const scaleY = (rect.height - pad * 2) / Math.max(100, b.h);
+        state.view.scale = Math.max(0.35, Math.min(2.5, Math.min(scaleX, scaleY)));
+        state.view.offsetX = rect.width / 2 - (b.minX + b.w / 2) * state.view.scale;
+        state.view.offsetY = rect.height / 2 - (b.minY + b.h / 2) * state.view.scale;
+        el.zoomLabel.textContent = `${Math.round(state.view.scale * 100)}%`;
+        render();
+      }
+
+      // ============================================================
+      // 5. PERSISTENCE (localStorage with try/catch)
+      // ============================================================
+      function saveState() {
+        try {
+          const payload = {
+            roomName: state.roomName,
+            roomShape: state.roomShape,
+            rect: state.rect,
+            lshape: state.lshape,
+            polygon: state.polygon,
+            items: state.items,
+            snap: state.snap,
+            theme: state.theme,
+            nextId,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {
+          // Graceful fallback if storage unavailable
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            loadSampleBedroom(false);
+            return;
+          }
+          const data = JSON.parse(raw);
+          state.roomName = data.roomName || 'My Bedroom';
+          state.roomShape = data.roomShape || 'rect';
+          state.rect = data.rect || { w: 350, d: 400 };
+          state.lshape = data.lshape || { w: 450, d: 400, cutW: 180, cutD: 150, corner: 'tr' };
+          state.polygon = Array.isArray(data.polygon) && data.polygon.length >= 3 ? data.polygon : state.polygon;
+          state.items = Array.isArray(data.items) ? data.items : [];
+          state.snap = typeof data.snap === 'number' ? data.snap : 10;
+          state.theme = data.theme || 'dark';
+          nextId = data.nextId || (state.items.length + 1);
+          applyTheme(state.theme);
+          syncRoomInputs();
+        } catch (e) {
+          loadSampleBedroom(false);
+        }
+      }
+
+      function loadSampleBedroom(withToast = true) {
+        state.roomName = 'My Bedroom';
+        state.roomShape = 'rect';
+        state.rect = { w: 350, d: 400 };
+        computePolygon();
+        state.items = [
+          { id: nextId++, type: 'rug', name: 'Rug', w: 220, d: 160, x: 175, y: 170, rot: 0, color: '#cbd5e1', isRug: true, locked: false },
+          { id: nextId++, type: 'bed', name: 'Queen Bed', w: 160, d: 200, x: 175, y: 110, rot: 0, color: '#6366f1', isRug: false, locked: false },
+          { id: nextId++, type: 'nightstand', name: 'Nightstand', w: 45, d: 45, x: 65, y: 35, rot: 0, color: '#a8a29e', isRug: false, locked: false },
+          { id: nextId++, type: 'nightstand', name: 'Nightstand', w: 45, d: 45, x: 285, y: 35, rot: 0, color: '#a8a29e', isRug: false, locked: false },
+          { id: nextId++, type: 'wardrobe', name: 'Wardrobe / Cabinet', w: 120, d: 60, x: 70, y: 360, rot: 0, color: '#94a3b8', isRug: false, locked: false },
+          { id: nextId++, type: 'desk', name: 'Desk / Table', w: 120, d: 60, x: 310, y: 260, rot: 90, color: '#d97706', isRug: false, locked: false },
+          { id: nextId++, type: 'chair', name: 'Chair', w: 50, d: 50, x: 245, y: 260, rot: 90, color: '#10b981', isRug: false, locked: false },
+          { id: nextId++, type: 'door', name: 'Door', w: 80, d: 10, x: 280, y: 400, rot: 180, color: '#334155', isRug: false, locked: false, flip: false },
+          { id: nextId++, type: 'window', name: 'Window', w: 120, d: 12, x: 0, y: 200, rot: 90, color: '#38bdf8', isRug: false, locked: false },
+        ];
+        state.selectedId = null;
+        syncRoomInputs();
+        updateMetricsUI();
+        updateInspector();
+        fitToScreen();
+        saveState();
+        if (withToast) showToast('Sample bedroom loaded');
+      }
+
+      // ============================================================
+      // 6. HIGH-DPI CANVAS RENDERING
+      // ============================================================
+      function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        render();
+      }
+
+      function render(targetCtx = ctx, exportMode = false) {
+        const dpr = exportMode ? 1 : (window.devicePixelRatio || 1);
+        const width = exportMode ? targetCtx.canvas.width : canvas.width / dpr;
+        const height = exportMode ? targetCtx.canvas.height : canvas.height / dpr;
+        const isDark = exportMode ? false : state.theme === 'dark';
+
+        // Colors palette
+        const colors = {
+          bg: isDark ? '#020617' : '#f1f5f9',
+          gridMinor: isDark ? 'rgba(148,163,184,0.06)' : 'rgba(15,23,42,0.05)',
+          gridMajor: isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.12)',
+          roomFloor: isDark ? '#0f172a' : '#ffffff',
+          wallStroke: isDark ? '#cbd5e1' : '#1e293b',
+          dimText: isDark ? '#94a3b8' : '#475569',
+          dimBg: isDark ? 'rgba(2,6,23,0.85)' : 'rgba(255,255,255,0.9)',
+          accent: '#3b82f6',
+        };
+
+        targetCtx.save();
+        targetCtx.fillStyle = colors.bg;
+        targetCtx.fillRect(0, 0, width, height);
+
+        // 1. Blueprint Gridlines (10cm minor, 50cm/100cm major)
+        if (!exportMode) {
+          drawGrid(targetCtx, width, height, colors);
+        }
+
+        // Apply world transform
+        targetCtx.save();
+        targetCtx.translate(state.view.offsetX, state.view.offsetY);
+        targetCtx.scale(state.view.scale, state.view.scale);
+
+        // 2. Room Floor Fill
+        if (state.polygon.length >= 3) {
+          targetCtx.beginPath();
+          targetCtx.moveTo(state.polygon[0].x, state.polygon[0].y);
+          for (let i = 1; i < state.polygon.length; i++) {
+            targetCtx.lineTo(state.polygon[i].x, state.polygon[i].y);
+          }
+          targetCtx.closePath();
+          targetCtx.fillStyle = colors.roomFloor;
+          targetCtx.fill();
+
+          // Subtle interior grid
+          targetCtx.save();
+          targetCtx.clip();
+          const b = polygonBounds(state.polygon);
+          targetCtx.strokeStyle = isDark ? 'rgba(148,163,184,0.07)' : 'rgba(15,23,42,0.05)';
+          targetCtx.lineWidth = 1 / state.view.scale;
+          targetCtx.beginPath();
+          for (let x = Math.floor(b.minX / 50) * 50; x <= b.maxX; x += 50) {
+            targetCtx.moveTo(x, b.minY);
+            targetCtx.lineTo(x, b.maxY);
+          }
+          for (let y = Math.floor(b.minY / 50) * 50; y <= b.maxY; y += 50) {
+            targetCtx.moveTo(b.minX, y);
+            targetCtx.lineTo(b.maxX, y);
+          }
+          targetCtx.stroke();
+          targetCtx.restore();
+        }
+
+        // 3. Draw Items (Rugs first, then furniture, then doors/windows)
+        const sorted = [...state.items].sort((a, b) => {
+          const rank = (it) => it.isRug ? 0 : (it.type === 'door' || it.type === 'window' ? 2 : 1);
+          return rank(a) - rank(b);
+        });
+
+        for (const item of sorted) {
+          drawItem(targetCtx, item, isDark, !exportMode && item.id === state.selectedId);
+        }
+
+        // 4. Room Walls (thick architectural stroke)
+        if (state.polygon.length >= 3) {
+          targetCtx.beginPath();
+          targetCtx.moveTo(state.polygon[0].x, state.polygon[0].y);
+          for (let i = 1; i < state.polygon.length; i++) {
+            targetCtx.lineTo(state.polygon[i].x, state.polygon[i].y);
+          }
+          targetCtx.closePath();
+          targetCtx.strokeStyle = colors.wallStroke;
+          targetCtx.lineWidth = 8;
+          targetCtx.lineJoin = 'round';
+          targetCtx.stroke();
+        }
+
+        // 5. Live Wall Length Labels (in cm)
+        for (let i = 0; i < state.polygon.length; i++) {
+          const a = state.polygon[i];
+          const b = state.polygon[(i + 1) % state.polygon.length];
+          const len = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          // Outward normal offset
+          const nx = dy / dist;
+          const ny = -dx / dist;
+          const offset = 22 / state.view.scale;
+          drawPillLabel(targetCtx, mx + nx * offset, my + ny * offset, `${len} cm`, colors.dimBg, colors.dimText, 11 / state.view.scale);
+        }
+
+        // 6. Custom Wall Polygon Editing Handles
+        if (!exportMode && state.roomShape === 'custom') {
+          // Midpoint add buttons
+          for (let i = 0; i < state.polygon.length; i++) {
+            const a = state.polygon[i];
+            const b = state.polygon[(i + 1) % state.polygon.length];
+            const mx = (a.x + b.x) / 2;
+            const my = (a.y + b.y) / 2;
+            targetCtx.beginPath();
+            targetCtx.arc(mx, my, 7 / state.view.scale, 0, Math.PI * 2);
+            targetCtx.fillStyle = isDark ? '#1e293b' : '#ffffff';
+            targetCtx.fill();
+            targetCtx.lineWidth = 1.5 / state.view.scale;
+            targetCtx.strokeStyle = colors.accent;
+            targetCtx.stroke();
+            // Plus sign
+            const r = 3.2 / state.view.scale;
+            targetCtx.beginPath();
+            targetCtx.moveTo(mx - r, my); targetCtx.lineTo(mx + r, my);
+            targetCtx.moveTo(mx, my - r); targetCtx.lineTo(mx, my + r);
+            targetCtx.stroke();
+          }
+          // Corner draggable vertices
+          for (let i = 0; i < state.polygon.length; i++) {
+            const p = state.polygon[i];
+            targetCtx.beginPath();
+            targetCtx.arc(p.x, p.y, 7 / state.view.scale, 0, Math.PI * 2);
+            targetCtx.fillStyle = colors.accent;
+            targetCtx.fill();
+            targetCtx.lineWidth = 2 / state.view.scale;
+            targetCtx.strokeStyle = '#ffffff';
+            targetCtx.stroke();
+          }
+        }
+
+        // 7. Clearance lines from selected item to bounding room walls
+        if (!exportMode && state.selectedId != null) {
+          const sel = state.items.find(i => i.id === state.selectedId);
+          if (sel && sel.type !== 'door' && sel.type !== 'window') {
+            drawClearanceLines(targetCtx, sel, isDark);
+          }
+        }
+
+        targetCtx.restore();
+
+        // Export title footer
+        if (exportMode) {
+          const area = (polygonArea(state.polygon) / 10000).toFixed(2);
+          targetCtx.fillStyle = '#0f172a';
+          targetCtx.font = 'bold 20px Inter, sans-serif';
+          targetCtx.fillText(state.roomName, 24, 38);
+          targetCtx.font = '14px JetBrains Mono, monospace';
+          targetCtx.fillStyle = '#475569';
+          targetCtx.fillText(`Area: ${area} m²  |  All measurements in cm  |  PlanRoom`, 24, 60);
+        }
+
+        targetCtx.restore();
+      }
+
+      function drawGrid(c, w, h, colors) {
+        const s = state.view.scale;
+        const minor = 10;
+        const major = 50;
+        const startX = Math.floor((-state.view.offsetX / s) / minor) * minor;
+        const endX = Math.ceil(((w - state.view.offsetX) / s) / minor) * minor;
+        const startY = Math.floor((-state.view.offsetY / s) / minor) * minor;
+        const endY = Math.ceil(((h - state.view.offsetY) / s) / minor) * minor;
+
+        // Minor lines (only if zoomed in enough)
+        if (s >= 0.65) {
+          c.strokeStyle = colors.gridMinor;
+          c.lineWidth = 1;
+          c.beginPath();
+          for (let x = startX; x <= endX; x += minor) {
+            if (x % major === 0) continue;
+            const sx = x * s + state.view.offsetX;
+            c.moveTo(sx, 0); c.lineTo(sx, h);
+          }
+          for (let y = startY; y <= endY; y += minor) {
+            if (y % major === 0) continue;
+            const sy = y * s + state.view.offsetY;
+            c.moveTo(0, sy); c.lineTo(w, sy);
+          }
+          c.stroke();
+        }
+
+        // Major lines
+        c.strokeStyle = colors.gridMajor;
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let x = Math.floor(startX / major) * major; x <= endX; x += major) {
+          const sx = x * s + state.view.offsetX;
+          c.moveTo(sx, 0); c.lineTo(sx, h);
+        }
+        for (let y = Math.floor(startY / major) * major; y <= endY; y += major) {
+          const sy = y * s + state.view.offsetY;
+          c.moveTo(0, sy); c.lineTo(w, sy);
+        }
+        c.stroke();
+      }
+
+      function drawItem(c, item, isDark, isSelected) {
+        const hasWarning = checkWarnings(item);
+        c.save();
+        c.translate(item.x, item.y);
+        c.rotate((item.rot * Math.PI) / 180);
+
+        const hw = item.w / 2;
+        const hd = item.d / 2;
+
+        if (item.type === 'door') {
+          // Architectural door with swing arc
+          const dir = item.flip ? -1 : 1;
+          c.fillStyle = isDark ? '#0f172a' : '#ffffff';
+          c.fillRect(-hw, -hd, item.w, item.d);
+
+          // Swing arc
+          c.strokeStyle = isDark ? '#94a3b8' : '#475569';
+          c.lineWidth = 1.5;
+          c.setLineDash([4, 4]);
+          c.beginPath();
+          c.arc(-hw * dir, 0, item.w, dir === 1 ? -Math.PI / 2 : Math.PI / 2, dir === 1 ? 0 : Math.PI, dir === -1);
+          c.stroke();
+          c.setLineDash([]);
+
+          // Door leaf
+          c.strokeStyle = item.color || '#334155';
+          c.lineWidth = 4;
+          c.beginPath();
+          c.moveTo(-hw * dir, 0);
+          c.lineTo(-hw * dir, -item.w);
+          c.stroke();
+        } else if (item.type === 'window') {
+          c.fillStyle = isDark ? '#0c4a6e' : '#e0f2fe';
+          c.fillRect(-hw, -hd, item.w, item.d);
+          c.strokeStyle = item.color || '#38bdf8';
+          c.lineWidth = 2;
+          c.strokeRect(-hw, -hd, item.w, item.d);
+          c.beginPath();
+          c.moveTo(-hw, 0); c.lineTo(hw, 0);
+          c.stroke();
+        } else {
+          // Standard rounded furniture body
+          c.beginPath();
+          roundRect(c, -hw, -hd, item.w, item.d, item.isRug ? 4 : 6);
+          c.fillStyle = hexToRgba(item.color || '#64748b', item.isRug ? 0.35 : (isDark ? 0.85 : 0.9));
+          c.fill();
+          c.lineWidth = 1.5;
+          c.strokeStyle = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(15,23,42,0.25)';
+          c.stroke();
+
+          // Architectural top-down bed details (pillows & folded blanket)
+          if (item.type === 'bed') {
+            const pillowCount = item.w >= 130 ? 2 : 1;
+            const pW = pillowCount === 2 ? (item.w - 30) / 2 : item.w - 28;
+            const pH = Math.min(42, item.d * 0.22);
+            c.fillStyle = isDark ? 'rgba(255,255,255,0.82)' : 'rgba(255,255,255,0.95)';
+            for (let i = 0; i < pillowCount; i++) {
+              const px = pillowCount === 2 ? (-hw + 10 + i * (pW + 10)) : -pW / 2;
+              c.beginPath();
+              roundRect(c, px, -hd + 10, pW, pH, 5);
+              c.fill();
+            }
+            // Folded blanket line
+            c.fillStyle = isDark ? 'rgba(15,23,42,0.28)' : 'rgba(15,23,42,0.12)';
+            c.fillRect(-hw + 4, -hd + pH + 20, item.w - 8, 12);
+          }
+
+          // Label inside furniture
+          if (item.w >= 35 && item.d >= 30) {
+            c.save();
+            // Keep text upright relative to screen when rotated 180
+            if (Math.abs(item.rot % 360) === 180) c.rotate(Math.PI);
+            c.fillStyle = item.isRug ? (isDark ? '#e2e8f0' : '#334155') : '#ffffff';
+            c.font = '600 10px Inter, sans-serif';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText(item.name, 0, item.type === 'bed' ? 18 : -6, item.w - 8);
+            c.font = '500 9px JetBrains Mono, monospace';
+            c.fillStyle = item.isRug ? (isDark ? '#cbd5e1' : '#475569') : 'rgba(255,255,255,0.85)';
+            c.fillText(`${item.w}×${item.d}`, 0, item.type === 'bed' ? 32 : 8);
+            c.restore();
+          }
+        }
+
+        // Warning dashed red outline
+        if (hasWarning) {
+          c.strokeStyle = '#ef4444';
+          c.lineWidth = 2.5 / state.view.scale;
+          c.setLineDash([6 / state.view.scale, 4 / state.view.scale]);
+          c.strokeRect(-hw - 2, -hd - 2, item.w + 4, item.d + 4);
+          c.setLineDash([]);
+        }
+
+        // Selection outline + Rotation handle
+        if (isSelected) {
+          c.strokeStyle = '#3b82f6';
+          c.lineWidth = 2 / state.view.scale;
+          c.strokeRect(-hw - 3, -hd - 3, item.w + 6, item.d + 6);
+
+          // Rotation handle line & knob
+          const handleDist = 26 / state.view.scale;
+          c.beginPath();
+          c.moveTo(0, -hd - 3);
+          c.lineTo(0, -hd - handleDist);
+          c.stroke();
+
+          c.beginPath();
+          c.arc(0, -hd - handleDist, 6 / state.view.scale, 0, Math.PI * 2);
+          c.fillStyle = '#3b82f6';
+          c.fill();
+          c.lineWidth = 2 / state.view.scale;
+          c.strokeStyle = '#ffffff';
+          c.stroke();
+        }
+
+        c.restore();
+      }
+
+      function drawClearanceLines(c, item, isDark) {
+        const rb = polygonBounds(state.polygon);
+        const ib = getItemAABB(item);
+        const lines = [];
+        if (ib.minX > rb.minX + 1) lines.push({ x1: rb.minX, y1: item.y, x2: ib.minX, y2: item.y, val: Math.round(ib.minX - rb.minX) });
+        if (ib.maxX < rb.maxX - 1) lines.push({ x1: ib.maxX, y1: item.y, x2: rb.maxX, y2: item.y, val: Math.round(rb.maxX - ib.maxX) });
+        if (ib.minY > rb.minY + 1) lines.push({ x1: item.x, y1: rb.minY, x2: item.x, y2: ib.minY, val: Math.round(ib.minY - rb.minY) });
+        if (ib.maxY < rb.maxY - 1) lines.push({ x1: item.x, y1: ib.maxY, x2: item.x, y2: rb.maxY, val: Math.round(rb.maxY - ib.maxY) });
+
+        c.save();
+        c.strokeStyle = '#3b82f6';
+        c.lineWidth = 1.2 / state.view.scale;
+        c.setLineDash([4 / state.view.scale, 3 / state.view.scale]);
+        for (const l of lines) {
+          c.beginPath();
+          c.moveTo(l.x1, l.y1);
+          c.lineTo(l.x2, l.y2);
+          c.stroke();
+          drawPillLabel(
+            c, (l.x1 + l.x2) / 2, (l.y1 + l.y2) / 2,
+            `${l.val} cm`,
+            isDark ? 'rgba(30,58,138,0.92)' : 'rgba(219,234,254,0.95)',
+            isDark ? '#bfdbfe' : '#1e40af',
+            10 / state.view.scale
+          );
+        }
+        c.setLineDash([]);
+        c.restore();
+      }
+
+      function drawPillLabel(c, x, y, text, bg, fg, fontSize) {
+        c.save();
+        c.font = `600 ${fontSize}px JetBrains Mono, monospace`;
+        const w = c.measureText(text).width + fontSize * 0.9;
+        const h = fontSize * 1.65;
+        c.fillStyle = bg;
+        c.beginPath();
+        roundRect(c, x - w / 2, y - h / 2, w, h, h / 2);
+        c.fill();
+        c.fillStyle = fg;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(text, x, y + 0.5);
+        c.restore();
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function hexToRgba(hex, alpha) {
+        const h = hex.replace('#', '');
+        const r = parseInt(h.substring(0, 2), 16) || 100;
+        const g = parseInt(h.substring(2, 4), 16) || 116;
+        const b = parseInt(h.substring(4, 6), 16) || 139;
+        return `rgba(${r},${g},${b},${alpha})`;
+      }
+
+      // ============================================================
+      // 7. HIT TESTING & POINTER INTERACTIONS
+      // ============================================================
+      function hitTestRotationHandle(wx, wy, item) {
+        const rad = (item.rot * Math.PI) / 180;
+        const dist = item.d / 2 + 26 / state.view.scale;
+        const hx = item.x + Math.sin(rad) * dist;
+        const hy = item.y - Math.cos(rad) * dist;
+        return Math.hypot(wx - hx, wy - hy) <= 12 / state.view.scale;
+      }
+
+      function hitTestItem(wx, wy) {
+        // Reverse order: doors/windows & furniture above rugs
+        const sorted = [...state.items].sort((a, b) => {
+          const rank = (it) => it.isRug ? 0 : (it.type === 'door' || it.type === 'window' ? 2 : 1);
+          return rank(b) - rank(a);
+        });
+        for (const item of sorted) {
+          const rad = (-item.rot * Math.PI) / 180;
+          const dx = wx - item.x, dy = wy - item.y;
+          const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+          const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+          if (Math.abs(lx) <= item.w / 2 + 4 && Math.abs(ly) <= item.d / 2 + 4) {
+            return item;
+          }
+        }
+        return null;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const w = screenToWorld(sx, sy);
+
+        // Pan mode (middle button, space, or Pan tool)
+        if (e.button === 1 || spaceDown || state.tool === 'pan') {
+          drag = { mode: 'pan', startX: sx, startY: sy, origOX: state.view.offsetX, origOY: state.view.offsetY };
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+
+        // Custom polygon vertex/midpoint edit
+        if (state.roomShape === 'custom') {
+          for (let i = 0; i < state.polygon.length; i++) {
+            const p = state.polygon[i];
+            if (Math.hypot(w.x - p.x, w.y - p.y) <= 12 / state.view.scale) {
+              state.polyHistory.push(JSON.parse(JSON.stringify(state.polygon)));
+              drag = { mode: 'vertex', index: i };
+              canvas.setPointerCapture(e.pointerId);
+              return;
+            }
+          }
+          // Check midpoints to add vertex
+          for (let i = 0; i < state.polygon.length; i++) {
+            const a = state.polygon[i];
+            const b = state.polygon[(i + 1) % state.polygon.length];
+            const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+            if (Math.hypot(w.x - mx, w.y - my) <= 11 / state.view.scale) {
+              state.polyHistory.push(JSON.parse(JSON.stringify(state.polygon)));
+              state.polygon.splice(i + 1, 0, { x: snapVal(mx), y: snapVal(my) });
+              updateMetricsUI();
+              saveState();
+              render();
+              return;
+            }
+          }
+        }
+
+        // Rotation handle on currently selected item
+        if (state.selectedId != null) {
+          const sel = state.items.find(i => i.id === state.selectedId);
+          if (sel && !sel.locked && hitTestRotationHandle(w.x, w.y, sel)) {
+            drag = { mode: 'rotate', item: sel };
+            canvas.setPointerCapture(e.pointerId);
+            return;
+          }
+        }
+
+        // Item hit test
+        const hit = hitTestItem(w.x, w.y);
+        if (hit) {
+          state.selectedId = hit.id;
+          updateInspector();
+          if (!hit.locked) {
+            drag = { mode: 'item', item: hit, offX: w.x - hit.x, offY: w.y - hit.y };
+            canvas.setPointerCapture(e.pointerId);
+          }
+          render();
+          return;
+        }
+
+        // Deselect
+        state.selectedId = null;
+        updateInspector();
+        render();
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const w = screenToWorld(sx, sy);
+
+        if (drag.mode === 'pan') {
+          state.view.offsetX = drag.origOX + (sx - drag.startX);
+          state.view.offsetY = drag.origOY + (sy - drag.startY);
+          render();
+        } else if (drag.mode === 'item') {
+          drag.item.x = snapVal(w.x - drag.offX);
+          drag.item.y = snapVal(w.y - drag.offY);
+          updateInspectorValuesOnly();
+          render();
+        } else if (drag.mode === 'rotate') {
+          const angle = Math.atan2(w.x - drag.item.x, -(w.y - drag.item.y)) * (180 / Math.PI);
+          const snapped = e.shiftKey ? Math.round(angle / 15) * 15 : Math.round(angle);
+          drag.item.rot = (snapped + 360) % 360;
+          updateInspectorValuesOnly();
+          render();
+        } else if (drag.mode === 'vertex') {
+          state.polygon[drag.index].x = snapVal(w.x);
+          state.polygon[drag.index].y = snapVal(w.y);
+          updateMetricsUI();
+          render();
+        }
+      });
+
+      canvas.addEventListener('pointerup', (e) => {
+        if (drag) {
+          saveState();
+          drag = null;
+        }
+      });
+
+      // Right-click vertex to delete in custom wall mode
+      canvas.addEventListener('contextmenu', (e) => {
+        if (state.roomShape !== 'custom' || state.polygon.length <= 3) return;
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        for (let i = 0; i < state.polygon.length; i++) {
+          const p = state.polygon[i];
+          if (Math.hypot(w.x - p.x, w.y - p.y) <= 14 / state.view.scale) {
+            state.polyHistory.push(JSON.parse(JSON.stringify(state.polygon)));
+            state.polygon.splice(i, 1);
+            updateMetricsUI();
+            saveState();
+            render();
+            showToast('Corner removed');
+            return;
+          }
+        }
+      });
+
+      // Scroll wheel zoom
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const before = screenToWorld(sx, sy);
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        state.view.scale = Math.max(0.25, Math.min(4, state.view.scale * factor));
+        state.view.offsetX = sx - before.x * state.view.scale;
+        state.view.offsetY = sy - before.y * state.view.scale;
+        el.zoomLabel.textContent = `${Math.round(state.view.scale * 100)}%`;
+        render();
+      }, { passive: false });
+
+      // ============================================================
+      // 8. KEYBOARD SHORTCUTS
+      // ============================================================
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.code === 'Space') { spaceDown = true; canvas.style.cursor = 'grab'; }
+
+        const sel = state.items.find(i => i.id === state.selectedId);
+        if (!sel) return;
+
+        const step = e.shiftKey ? 10 : 1;
+        if (e.key === 'ArrowLeft' && !sel.locked) { e.preventDefault(); sel.x -= step; }
+        else if (e.key === 'ArrowRight' && !sel.locked) { e.preventDefault(); sel.x += step; }
+        else if (e.key === 'ArrowUp' && !sel.locked) { e.preventDefault(); sel.y -= step; }
+        else if (e.key === 'ArrowDown' && !sel.locked) { e.preventDefault(); sel.y += step; }
+        else if (e.key.toLowerCase() === 'r' && !sel.locked) { sel.rot = (sel.rot + 90) % 360; }
+        else if (e.key === 'Delete' || e.key === 'Backspace') {
+          state.items = state.items.filter(i => i.id !== sel.id);
+          state.selectedId = null;
+          updateInspector();
+          updateMetricsUI();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+          e.preventDefault();
+          duplicateSelected();
+        } else {
+          return;
+        }
+        updateInspectorValuesOnly();
+        saveState();
+        render();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') { spaceDown = false; canvas.style.cursor = state.tool === 'pan' ? 'grab' : 'default'; }
+      });
+
+      // ============================================================
+      // 9. UI SYNC & CONTROLS
+      // ============================================================
+      function updateMetricsUI() {
+        const areaM2 = (polygonArea(state.polygon) / 10000).toFixed(2);
+        const perimCm = Math.round(polygonPerimeter(state.polygon));
+        el.roomAreaBadge.textContent = `${areaM2} m²`;
+        el.sidebarAreaText.textContent = `${areaM2} m²`;
+        el.sidebarPerimeterText.textContent = `${perimCm} cm`;
+        el.sidebarItemCount.textContent = String(state.items.length);
+      }
+
+      function syncRoomInputs() {
+        el.roomNameInput.value = state.roomName;
+        el.roomShapeSelect.value = state.roomShape;
+        el.rectWidth.value = state.rect.w;
+        el.rectDepth.value = state.rect.d;
+        el.lWidth.value = state.lshape.w;
+        el.lDepth.value = state.lshape.d;
+        el.lCutW.value = state.lshape.cutW;
+        el.lCutD.value = state.lshape.cutD;
+        el.lCorner.value = state.lshape.corner;
+        el.snapSelect.value = String(state.snap);
+        el.rectControls.classList.toggle('hidden', state.roomShape !== 'rect');
+        el.lshapeControls.classList.toggle('hidden', state.roomShape !== 'lshape');
+        el.customControls.classList.toggle('hidden', state.roomShape !== 'custom');
+      }
+
+      function updateInspector() {
+        const sel = state.items.find(i => i.id === state.selectedId);
+        if (!sel) {
+          el.inspectorEmpty.classList.remove('hidden');
+          el.inspectorForm.classList.add('hidden');
+          return;
+        }
+        el.inspectorEmpty.classList.add('hidden');
+        el.inspectorForm.classList.remove('hidden');
+        el.inspectorPanel.classList.remove('hidden');
+        updateInspectorValuesOnly();
+      }
+
+      function updateInspectorValuesOnly() {
+        const sel = state.items.find(i => i.id === state.selectedId);
+        if (!sel) return;
+        el.insName.value = sel.name;
+        el.insW.value = sel.w;
+        el.insD.value = sel.d;
+        el.insX.value = Math.round(sel.x);
+        el.insY.value = Math.round(sel.y);
+        el.insRot.value = Math.round(sel.rot);
+        el.insColor.value = sel.color || '#64748b';
+        el.insIsRug.checked = !!sel.isRug;
+        el.insLocked.checked = !!sel.locked;
+        el.insFlipDoorBtn.classList.toggle('hidden', sel.type !== 'door');
+      }
+
+      function addItemToCenter(template) {
+        const b = polygonBounds(state.polygon);
+        const item = {
+          id: nextId++,
+          type: template.type || 'custom',
+          name: template.name,
+          w: Number(template.w),
+          d: Number(template.d),
+          x: snapVal(b.minX + b.w / 2),
+          y: snapVal(b.minY + b.h / 2),
+          rot: 0,
+          color: template.color || '#64748b',
+          isRug: !!template.isRug,
+          locked: false,
+          flip: !!template.flip,
+        };
+        state.items.push(item);
+        state.selectedId = item.id;
+        updateInspector();
+        updateMetricsUI();
+        saveState();
+        render();
+        showToast(`Added ${item.name}`);
+      }
+
+      function duplicateSelected() {
+        const sel = state.items.find(i => i.id === state.selectedId);
+        if (!sel) return;
+        const copy = { ...sel, id: nextId++, x: sel.x + 20, y: sel.y + 20, locked: false };
+        state.items.push(copy);
+        state.selectedId = copy.id;
+        updateInspector();
+        updateMetricsUI();
+        saveState();
+        render();
+      }
+
+      function renderCatalog() {
+        const makeBtn = (item) => {
+          const btn = document.createElement('button');
+          btn.className = 'w-full flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700/70 hover:border-blue-300 dark:hover:border-blue-700 text-left transition group';
+          btn.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-3 h-3 rounded-sm shrink-0" style="background:${item.color}"></span>
+              <span class="text-xs font-medium truncate text-slate-800 dark:text-slate-200">${item.name}</span>
+            </div>
+            <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0">${item.w}×${item.d}</span>
+          `;
+          btn.addEventListener('click', () => addItemToCenter(item));
+          return btn;
+        };
+        CATALOG.beds.forEach(i => document.getElementById('catalogBeds').appendChild(makeBtn(i)));
+        CATALOG.storage.forEach(i => document.getElementById('catalogStorage').appendChild(makeBtn(i)));
+        CATALOG.openings.forEach(i => document.getElementById('catalogOpenings').appendChild(makeBtn(i)));
+      }
+
+      function applyTheme(t) {
+        state.theme = t;
+        document.documentElement.classList.toggle('dark', t === 'dark');
+        render();
+      }
+
+      let toastTimer;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.add('opacity-0'), 1800);
+      }
+
+      // ============================================================
+      // 10. EVENT WIRING
+      // ============================================================
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+        saveState();
+      });
+
+      document.getElementById('toggleSidebarBtn').addEventListener('click', () => {
+        el.leftSidebar.classList.toggle('hidden');
+        setTimeout(resizeCanvas, 200);
+      });
+
+      document.getElementById('closeInspectorBtn').addEventListener('click', () => {
+        el.inspectorPanel.classList.add('hidden');
+      });
+
+      // Tabs
+      const tabRoomBtn = document.getElementById('tabRoomBtn');
+      const tabCatalogBtn = document.getElementById('tabCatalogBtn');
+      const tabRoomContent = document.getElementById('tabRoomContent');
+      const tabCatalogContent = document.getElementById('tabCatalogContent');
+      tabRoomBtn.addEventListener('click', () => {
+        tabRoomContent.classList.remove('hidden'); tabCatalogContent.classList.add('hidden');
+        tabRoomBtn.classList.add('border-blue-600', 'text-blue-600', 'dark:text-blue-400');
+        tabCatalogBtn.classList.remove('border-blue-600', 'text-blue-600', 'dark:text-blue-400');
+      });
+      tabCatalogBtn.addEventListener('click', () => {
+        tabCatalogContent.classList.remove('hidden'); tabRoomContent.classList.add('hidden');
+        tabCatalogBtn.classList.add('border-blue-600', 'text-blue-600', 'dark:text-blue-400');
+        tabRoomBtn.classList.remove('border-blue-600', 'text-blue-600', 'dark:text-blue-400');
+      });
+
+      // Room Name
+      el.roomNameInput.addEventListener('input', () => { state.roomName = el.roomNameInput.value; saveState(); });
+
+      // Room Shape
+      el.roomShapeSelect.addEventListener('change', () => {
+        state.roomShape = el.roomShapeSelect.value;
+        computePolygon();
+        syncRoomInputs();
+        fitToScreen();
+        saveState();
+      });
+
+      // Rect & L-shape inputs
+      [el.rectWidth, el.rectDepth].forEach(inp => inp.addEventListener('input', () => {
+        state.rect.w = Number(el.rectWidth.value) || 350;
+        state.rect.d = Number(el.rectDepth.value) || 400;
+        computePolygon(); saveState(); render();
+      }));
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [w, d] = btn.dataset.preset.split(',').map(Number);
+          state.rect.w = w; state.rect.d = d;
+          syncRoomInputs(); computePolygon(); fitToScreen(); saveState();
+        });
+      });
+      [el.lWidth, el.lDepth, el.lCutW, el.lCutD, el.lCorner].forEach(inp => inp.addEventListener('input', () => {
+        state.lshape.w = Number(el.lWidth.value) || 450;
+        state.lshape.d = Number(el.lDepth.value) || 400;
+        state.lshape.cutW = Number(el.lCutW.value) || 180;
+        state.lshape.cutD = Number(el.lCutD.value) || 150;
+        state.lshape.corner = el.lCorner.value;
+        computePolygon(); saveState(); render();
+      }));
+
+      // Custom polygon undo/reset
+      document.getElementById('undoVertexBtn').addEventListener('click', () => {
+        if (state.polyHistory.length === 0) return;
+        state.polygon = state.polyHistory.pop();
+        updateMetricsUI(); saveState(); render();
+      });
+      document.getElementById('resetPolyBtn').addEventListener('click', () => {
+        state.polyHistory.push(JSON.parse(JSON.stringify(state.polygon)));
+        state.polygon = [{ x: 0, y: 0 }, { x: 350, y: 0 }, { x: 350, y: 400 }, { x: 0, y: 400 }];
+        updateMetricsUI(); fitToScreen(); saveState();
+      });
+
+      // Tool toggle
+      const toolSelectBtn = document.getElementById('toolSelectBtn');
+      const toolPanBtn = document.getElementById('toolPanBtn');
+      toolSelectBtn.addEventListener('click', () => {
+        state.tool = 'select'; canvas.style.cursor = 'default';
+        toolSelectBtn.classList.add('bg-white', 'dark:bg-slate-700', 'shadow-sm');
+        toolPanBtn.classList.remove('bg-white', 'dark:bg-slate-700', 'shadow-sm');
+      });
+      toolPanBtn.addEventListener('click', () => {
+        state.tool = 'pan'; canvas.style.cursor = 'grab';
+        toolPanBtn.classList.add('bg-white', 'dark:bg-slate-700', 'shadow-sm');
+        toolSelectBtn.classList.remove('bg-white', 'dark:bg-slate-700', 'shadow-sm');
+      });
+
+      el.snapSelect.addEventListener('change', () => { state.snap = Number(el.snapSelect.value); saveState(); });
+      el.collisionToggle.addEventListener('change', () => { state.showWarnings = el.collisionToggle.checked; render(); });
+
+      // Zoom buttons
+      document.getElementById('zoomInBtn').addEventListener('click', () => {
+        state.view.scale = Math.min(4, state.view.scale * 1.15);
+        el.zoomLabel.textContent = `${Math.round(state.view.scale * 100)}%`; render();
+      });
+      document.getElementById('zoomOutBtn').addEventListener('click', () => {
+        state.view.scale = Math.max(0.25, state.view.scale / 1.15);
+        el.zoomLabel.textContent = `${Math.round(state.view.scale * 100)}%`; render();
+      });
+      document.getElementById('fitScreenBtn').addEventListener('click', fitToScreen);
+
+      // Clear confirmation
+      document.getElementById('clearItemsBtn').addEventListener('click', () => {
+        document.getElementById('clearConfirmBox').classList.remove('hidden');
+      });
+      document.getElementById('cancelClearBtn').addEventListener('click', () => {
+        document.getElementById('clearConfirmBox').classList.add('hidden');
+      });
+      document.getElementById('confirmClearBtn').addEventListener('click', () => {
+        state.items = []; state.selectedId = null;
+        document.getElementById('clearConfirmBox').classList.add('hidden');
+        updateInspector(); updateMetricsUI(); saveState(); render(); showToast('Cleared furniture');
+      });
+      document.getElementById('loadSampleBtn').addEventListener('click', () => loadSampleBedroom(true));
+
+      // Custom Item Creator
+      document.querySelectorAll('.swatch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.customColor = btn.dataset.color;
+          document.querySelectorAll('.swatch-btn').forEach(b => b.classList.remove('ring-2', 'ring-blue-500', 'ring-offset-1', 'dark:ring-offset-slate-900'));
+          btn.classList.add('ring-2', 'ring-blue-500', 'ring-offset-1', 'dark:ring-offset-slate-900');
+        });
+      });
+      document.getElementById('addCustomItemBtn').addEventListener('click', () => {
+        const name = document.getElementById('customItemName').value.trim() || 'Custom Item';
+        const w = Math.max(10, Number(document.getElementById('customItemW').value) || 100);
+        const d = Math.max(10, Number(document.getElementById('customItemD').value) || 50);
+        addItemToCenter({ type: 'custom', name, w, d, color: state.customColor });
+      });
+
+      // Inspector Bindings
+      const bindIns = (elem, fn) => elem.addEventListener('input', () => {
+        const sel = state.items.find(i => i.id === state.selectedId);
+        if (!sel) return;
+        fn(sel); saveState(); render();
+      });
+      bindIns(el.insName, (s) => { s.name = el.insName.value; });
+      bindIns(el.insW, (s) => { s.w = Math.max(10, Number(el.insW.value) || s.w); });
+      bindIns(el.insD, (s) => { s.d = Math.max(5, Number(el.insD.value) || s.d); });
+      bindIns(el.insX, (s) => { s.x = Number(el.insX.value) || 0; });
+      bindIns(el.insY, (s) => { s.y = Number(el.insY.value) || 0; });
+      bindIns(el.insRot, (s) => { s.rot = Number(el.insRot.value) || 0; });
+      bindIns(el.insColor, (s) => { s.color = el.insColor.value; });
+      el.insIsRug.addEventListener('change', () => {
+        const s = state.items.find(i => i.id === state.selectedId);
+        if (s) { s.isRug = el.insIsRug.checked; saveState(); render(); }
+      });
+      el.insLocked.addEventListener('change', () => {
+        const s = state.items.find(i => i.id === state.selectedId);
+        if (s) { s.locked = el.insLocked.checked; saveState(); render(); }
+      });
+      document.getElementById('insRotate90Btn').addEventListener('click', () => {
+        const s = state.items.find(i => i.id === state.selectedId);
+        if (s && !s.locked) { s.rot = (s.rot + 90) % 360; updateInspectorValuesOnly(); saveState(); render(); }
+      });
+      el.insFlipDoorBtn.addEventListener('click', () => {
+        const s = state.items.find(i => i.id === state.selectedId);
+        if (s && s.type === 'door') { s.flip = !s.flip; saveState(); render(); }
+      });
+      document.getElementById('insDuplicateBtn').addEventListener('click', duplicateSelected);
+      document.getElementById('insDeleteBtn').addEventListener('click', () => {
+        state.items = state.items.filter(i => i.id !== state.selectedId);
+        state.selectedId = null; updateInspector(); updateMetricsUI(); saveState(); render();
+      });
+
+      // Export JSON
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify({
+          roomName: state.roomName, roomShape: state.roomShape, rect: state.rect,
+          lshape: state.lshape, polygon: state.polygon, items: state.items,
+        }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${state.roomName.toLowerCase().replace(/\s+/g, '-') || 'room-plan'}.json`;
+        a.click();
+        showToast('Exported JSON');
+      });
+
+      // Import JSON
+      document.getElementById('importJsonBtn').addEventListener('click', () => {
+        document.getElementById('importFileInput').click();
+      });
+      document.getElementById('importFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            if (data.polygon) state.polygon = data.polygon;
+            if (data.roomShape) state.roomShape = data.roomShape;
+            if (data.rect) state.rect = data.rect;
+            if (data.lshape) state.lshape = data.lshape;
+            if (data.roomName) state.roomName = data.roomName;
+            if (Array.isArray(data.items)) state.items = data.items;
+            nextId = Math.max(1, ...state.items.map(i => i.id || 0)) + 1;
+            state.selectedId = null;
+            syncRoomInputs(); updateMetricsUI(); updateInspector(); fitToScreen(); saveState();
+            showToast('Layout imported');
+          } catch {
+            showToast('Invalid JSON file');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Export PNG
+      document.getElementById('exportPngBtn').addEventListener('click', () => {
+        const b = polygonBounds(state.polygon);
+        const pad = 70;
+        const exportScale = 2;
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = Math.max(800, Math.ceil((b.w + pad * 2) * exportScale));
+        outCanvas.height = Math.max(600, Math.ceil((b.h + pad * 2 + 60) * exportScale));
+        const octx = outCanvas.getContext('2d');
+
+        const savedView = { ...state.view };
+        state.view.scale = exportScale;
+        state.view.offsetX = (outCanvas.width - b.w * exportScale) / 2 - b.minX * exportScale;
+        state.view.offsetY = (outCanvas.height - b.h * exportScale) / 2 - b.minY * exportScale + 30;
+        render(octx, true);
+        state.view = savedView;
+
+        const a = document.createElement('a');
+        a.href = outCanvas.toDataURL('image/png');
+        a.download = `${state.roomName.toLowerCase().replace(/\s+/g, '-') || 'room-plan'}.png`;
+        a.click();
+        showToast('Exported PNG floor plan');
+      });
+
+      // ============================================================
+      // 11. BOOTSTRAP
+      // ============================================================
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('load', () => {
+        renderCatalog();
+        loadState();
+        updateMetricsUI();
+        resizeCanvas();
+        fitToScreen();
+      });
+    })();
+  </script>
+</body>
+</html>
